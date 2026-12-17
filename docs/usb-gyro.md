@@ -12,7 +12,7 @@ can't simply be plugged in behind it.) We use an Arduino Nano RP2040 Connect, wh
 onboard LSM6DSOX 6-axis IMU, as a stand-in gyro.
 
 **Firmware, bridge service, and install steps live in a separate repo:
-[temucore-gyro](../../temucore-gyro).** Summary of the design:
+[temucore-gyro](https://github.com/Team9567/temucore-gyro).** Summary of the design:
 
 ```
 Nano RP2040 Connect ──USB serial──▶ temucore-gyro bridge (systemd) ──NetworkTables──▶ robot code
@@ -46,7 +46,7 @@ the last heading. In the robot code, `Robot.Constants.kUseTemuCoreGyro` picks th
 `true` on a TemuCore, `false` on a real SystemCore.
 
 Install on the TemuCore, in short (full steps in the
-[temucore-gyro README](../../temucore-gyro/README.md#install)):
+[temucore-gyro README](https://github.com/Team9567/temucore-gyro#install)):
 
 1. Flash the firmware to the Nano and plug it into a USB port on the box.
 2. `sudo mount -o remount,rw /`, then install the udev rule and the bridge service.

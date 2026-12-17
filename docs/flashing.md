@@ -142,7 +142,7 @@ Writing the image replaces everything on the eMMC, so afterwards:
    (see [Quick install](../README.md#quick-install)). The NVMe isn't touched by flashing, so it
    still holds the `systemcore-logs` partition and your old logs.
 3. Reinstall the USB gyro's udev rule and bridge service (`deploy/deploy.sh` in
-   [temucore-gyro](../../temucore-gyro/README.md#install)). The Nano keeps its firmware.
+   [temucore-gyro](https://github.com/Team9567/temucore-gyro#install)). The Nano keeps its firmware.
 4. Deploy the robot code again, with a WPILib version that matches the new image.
 
 > ⚠️ **Unverified:** a real SystemCore can also be updated in place by uploading the

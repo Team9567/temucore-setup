@@ -44,7 +44,7 @@ changes live in `fragments/` instead.
 | [`install.sh`](install.sh) | Runs on the TemuCore and does sections 5 and 7.1 |
 
 The USB gyro's firmware and bridge service are a separate repo,
-[temucore-gyro](../temucore-gyro).
+[temucore-gyro](https://github.com/Team9567/temucore-gyro).
 
 ## Quick install
 
