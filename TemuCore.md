@@ -19,7 +19,7 @@ run 2027 WPILib robot code from this project.
 4. [First boot and SSH](#4-first-boot-and-ssh)
 5. [On-device configuration](#5-on-device-configuration)
 6. [Verify](#6-verify)
-7. [SystemCore parity steps (mostly unverified)](#7-systemcore-parity-steps-unverified)
+7. [Networking and SystemCore parity](#7-networking-and-systemcore-parity)
 8. [USB gyro (Arduino Nano RP2040 Connect)](#8-usb-gyro-arduino-nano-rp2040-connect)
 9. [Known differences from a real SystemCore](#9-known-differences-from-a-real-systemcore)
 10. [Troubleshooting](#10-troubleshooting)
@@ -175,6 +175,11 @@ ssh systemcore@robot.local     # password: systemcore
 If `robot.local` doesn't resolve, find the box's IP on your router or with
 `arp -a` / `nmap -sn <your-subnet>`, and SSH to that IP instead.
 
+Once the box's Wi-Fi access point is up, you can skip Ethernet entirely. Join its Wi-Fi and
+use `ssh systemcore@172.30.0.1`. After [section 7.1](#71-wired-peripheral-network-on-eth0-verified),
+`eth0` is the robot's own peripheral network (static `10.95.67.2`), so the box is no longer
+reachable over Ethernet from a home LAN.
+
 ---
 
 ## 5. On-device configuration
@@ -183,14 +188,14 @@ Everything in this section is run **on the TemuCore** over SSH.
 
 ### 5.1 Make the root filesystem writable
 
-The image mounts `/` read-only. Before creating or editing files under `/etc`, run:
+If creating or editing a file under `/etc` fails with "Read-only file system", run:
 
 ```bash
 sudo mount -o remount,rw /
 ```
 
-It goes back to read-only on the next reboot, so run it again after every reboot when you
-need to make changes.
+(Check with `findmnt -no OPTIONS /`. On the current image `/` came up read-write after a
+reboot, but older notes said it mounts read-only, so the command is kept here in case.)
 
 ### 5.2 Format and mount the NVMe log drive
 
@@ -321,23 +326,117 @@ the CAN motor controllers on `can_s0` respond.
 
 ---
 
-## 7. SystemCore parity steps (unverified)
+## 7. Networking and SystemCore parity
 
-⚠️ **Everything in this section is unverified on a TemuCore.** These steps make the box
-behave more like a real SystemCore. Check whether the Limelight image already does each
-one (for example in its web UI at `http://robot.local`) before doing it by hand.
+Sections marked "(verified)" have been done on a TemuCore. ⚠️ The rest are unverified: check
+whether the Limelight image already does each one (for example in its web UI at
+`http://172.30.0.1`) before doing it by hand.
 
-### 7.1 Ethernet addressing
+### 7.1 Wired peripheral network on `eth0` (verified)
 
-A real SystemCore uses **DHCP** on Ethernet. On a robot radio the radio hands it
-`10.TE.AM.2` (`10.95.67.2` for team 9567). Tethered straight to a PC, it gets a
-self-assigned `169.254.*.*` address.
+A real SystemCore is a DHCP *client* on Ethernet: the robot radio (VH-109) runs DHCP and
+gives it `10.TE.AM.2`. A TemuCore can't compete, so it never has a VH-109. It uses its own
+Wi-Fi access point for the Driver Station, and **the CM5 itself serves the robot network on
+`eth0`** for wired peripherals such as a Limelight. This is a deliberate difference from a real
+SystemCore.
 
-A static `10.95.67.2` on `eth0` works the same way on the robot radio. Plugged into any
-other network (a home LAN, for example), though, the box is unreachable over Ethernet.
-mDNS also advertises `robot.local` at that unreachable address, so deploys are slower
-while GradleRIO falls back to the Wi-Fi address. Using DHCP avoids that. Neither setting
-matters when the Ethernet cable is unplugged.
+Address plan for team 9567:
+
+| Address | Use |
+| --- | --- |
+| `10.95.67.2` | The CM5 (static, set in `/etc/dhcpcd.conf`) |
+| `10.95.67.11` | Limelight (static, set in the Limelight's own UI) |
+| `10.95.67.3`–`.199` | Other static devices |
+| `10.95.67.200`–`.249` | DHCP pool |
+
+Peripherals get `10.95.67.2` as their gateway, and the CM5 routes between `wlan0` and
+`eth0`. So a laptop on the robot Wi-Fi (`172.30.0.x`, gateway `172.30.0.1`) can open
+`http://10.95.67.11:5801` directly.
+
+**1. Static address with no gateway.** In `/etc/dhcpcd.conf`, the `eth0` block should be:
+
+```text
+interface eth0
+static ip_address=10.95.67.2/24
+static domain_name_servers=8.8.8.8 8.8.4.4
+```
+
+Don't add a `static routers=` line: with no radio there's no `10.95.67.1`, and that line would
+add a default route to nowhere whenever a cable is plugged in.
+
+**2. DHCP server.** This is a third dnsmasq instance, separate from Limelight's USB
+(`/etc/dnsmasq.conf`) and Wi-Fi (`/etc/dnsmasqwifi.conf`) ones, so those files stay untouched:
+
+```bash
+sudo tee /etc/dnsmasqeth.conf > /dev/null << 'EOF'
+interface=eth0
+# bind-dynamic (not bind-interfaces) so dnsmasq starts even when eth0 has no cable/address.
+bind-dynamic
+port=0
+dhcp-range=eth0,10.95.67.200,10.95.67.249,255.255.255.0,1h
+dhcp-option=eth0,option:router,10.95.67.2
+dhcp-option=eth0,option:dns-server
+# /run is tmpfs, so it's always writable.
+dhcp-leasefile=/run/dnsmasq-eth0.leases
+EOF
+
+sudo tee /etc/systemd/system/temucore_dnsmasqeth.service > /dev/null << 'EOF'
+[Unit]
+Description=TemuCore DHCP server for wired peripherals (eth0)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/sbin/dnsmasq --conf-file=/etc/dnsmasqeth.conf -k
+Restart=always
+RestartSec=1s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+```
+
+**3. Routing between Wi-Fi and Ethernet.** Docker on the image sets the firewall's FORWARD
+policy to DROP. This unit turns on forwarding and allows `wlan0` ⇄ `eth0` in the
+`DOCKER-USER` chain, which Docker leaves for user rules:
+
+```bash
+sudo tee /etc/systemd/system/temucore-forward.service > /dev/null << 'EOF'
+[Unit]
+Description=TemuCore: route between Wi-Fi clients (wlan0) and wired peripherals (eth0)
+After=docker.service network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '\
+  sysctl -q -w net.ipv4.ip_forward=1; \
+  iptables -N DOCKER-USER 2>/dev/null || true; \
+  iptables -C FORWARD -j DOCKER-USER 2>/dev/null || iptables -I FORWARD -j DOCKER-USER; \
+  iptables -C DOCKER-USER -i wlan0 -o eth0 -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -i wlan0 -o eth0 -j ACCEPT; \
+  iptables -C DOCKER-USER -i eth0 -o wlan0 -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -i eth0 -o wlan0 -j ACCEPT'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+```
+
+**4. mDNS across subnets.** mDNS names like `limelight.local` don't cross from `eth0` to
+`wlan0` on their own. In `/etc/avahi/avahi-daemon.conf`, under `[reflector]`, set:
+
+```ini
+enable-reflector=yes
+```
+
+**5. Enable and check:**
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now temucore_dnsmasqeth.service temucore-forward.service
+sudo systemctl restart avahi-daemon
+sudo iptables -S DOCKER-USER        # two ACCEPT rules, wlan0<->eth0
+cat /run/dnsmasq-eth0.leases        # DHCP clients, once something is plugged in
+```
 
 ### 7.2 Wi-Fi access point (verified)
 
@@ -426,6 +525,8 @@ Install on the TemuCore, in short (full steps in the `temucore-gyro` repo):
 | Battery voltage sensing | Measured from robot power input | ⚠️ Unverified; `RobotController.getBatteryVoltage()` may be meaningless |
 | Power input | Robot 12 V via the PDH | USB-C / box DC input. Check Waveshare's input-voltage spec before wiring it to a robot battery |
 | Log storage | Onboard | NVMe SSD at `/home/systemcore/logs` |
+| Robot network (Ethernet) | DHCP client; the VH-109 radio assigns `10.TE.AM.2` | **DHCP server** for wired peripherals: static `10.95.67.2`, pool `.200`–`.249` ([section 7.1](#71-wired-peripheral-network-on-eth0-verified)) |
+| Driver Station link | VH-109 radio | The CM5's own Wi-Fi access point at `172.30.0.1` |
 | Display | Status LEDs / small display | HMI touchscreen (unused by robot code) |
 
 ---
