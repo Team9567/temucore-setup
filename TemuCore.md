@@ -19,7 +19,7 @@ run 2027 WPILib robot code from this project.
 4. [First boot and SSH](#4-first-boot-and-ssh)
 5. [On-device configuration](#5-on-device-configuration)
 6. [Verify](#6-verify)
-7. [SystemCore parity steps (unverified)](#7-systemcore-parity-steps-unverified)
+7. [SystemCore parity steps (mostly unverified)](#7-systemcore-parity-steps-unverified)
 8. [USB gyro (Arduino Nano RP2040 Connect)](#8-usb-gyro-arduino-nano-rp2040-connect)
 9. [Known differences from a real SystemCore](#9-known-differences-from-a-real-systemcore)
 10. [Troubleshooting](#10-troubleshooting)
@@ -327,27 +327,25 @@ the CAN motor controllers on `can_s0` respond.
 behave more like a real SystemCore. Check whether the Limelight image already does each
 one (for example in its web UI at `http://robot.local`) before doing it by hand.
 
-### 7.1 Team number and static IP
+### 7.1 Ethernet addressing
 
-FRC robot networks use `10.TE.AM.2` for the robot controller. For team **9567** that's
-`10.95.67.2/24`. Prefer the image's own team-number setting if it has one. If it doesn't,
-and the image uses NetworkManager (`nmcli` exists):
+A real SystemCore uses **DHCP** on Ethernet. On a robot radio the radio hands it
+`10.TE.AM.2` (`10.95.67.2` for team 9567). Tethered straight to a PC, it gets a
+self-assigned `169.254.*.*` address.
 
-```bash
-nmcli con show                                   # find the wired connection name
-sudo nmcli con mod "Wired connection 1" \
-    ipv4.method manual ipv4.addresses 10.95.67.2/24 ipv4.gateway 10.95.67.1
-sudo nmcli con up "Wired connection 1"
-```
+A static `10.95.67.2` on `eth0` works the same way on the robot radio. Plugged into any
+other network (a home LAN, for example), though, the box is unreachable over Ethernet.
+mDNS also advertises `robot.local` at that unreachable address, so deploys are slower
+while GradleRIO falls back to the Wi-Fi address. Using DHCP avoids that. Neither setting
+matters when the Ethernet cable is unplugged.
 
-Keep mDNS (`robot.local`) working too, because GradleRIO's `useDefaultSystemcoreHostName()`
-relies on it.
+### 7.2 Wi-Fi access point (verified)
 
-### 7.2 Wi-Fi access point
-
-A real SystemCore can host its own Wi-Fi network for untethered practice. If your CM5
-has the wireless option, check whether the image's web UI provides an AP mode. If not,
-`nmcli dev wifi hotspot ifname wlan0 ssid 9567-TemuCore password <pass>` may work.
+The image runs a Wi-Fi access point at **`172.30.0.1/24`** and hands out `172.30.0.x`
+addresses. This is standard SystemCore behavior, which is why the web UI locks it.
+GradleRIO's SystemCore deploy target tries these addresses after `robot.local`:
+`172.30.0.1` (Wi-Fi) and `172.26.0.1` / `172.27.0.1` (USB). So `./gradlew deploy` and the Driver
+Station work over the robot's Wi-Fi with no extra setup.
 
 ### 7.3 Clock
 
