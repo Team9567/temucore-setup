@@ -14,7 +14,7 @@ run 2027 WPILib robot code, such as [2027_tank](../2027_tank).
 ## Contents
 
 1. [What you need](#1-what-you-need)
-2. [Flash the eMMC](docs/flashing.md#2-flash-the-emmc)
+2. [Flash the eMMC](docs/flashing.md#2-flash-the-emmc) (download the image, write it, reflash with a newer one)
 3. [Edit the boot configuration](docs/flashing.md#3-edit-the-boot-configuration)
 4. [First boot and SSH](docs/flashing.md#4-first-boot-and-ssh)
 5. [On-device configuration](docs/on-device-setup.md#5-on-device-configuration)
@@ -78,7 +78,7 @@ Then check the box with [section 6](docs/on-device-setup.md#6-verify).
 | Item | Notes |
 | --- | --- |
 | Waveshare CM5-HMI-BOX-B | CM5 with **32 GB eMMC**, plus an M.2 M-Key NVMe SSD (256 GB here) |
-| Limelight SystemCore CM5 beta image | e.g. `limelightsystemcorebetacm5.img` |
+| Limelight SystemCore CM5 beta image | e.g. `limelightsystemcorebetacm5.img`, from [Limelight's releases](https://github.com/LimelightVision/systemcore-os-public/releases); see [step 2.1](docs/flashing.md#21-download-the-image) |
 | USB-C cable | Used for both flashing and power |
 | Ethernet cable | For first boot / SSH |
 | Host computer | Linux or Windows (instructions for both below) |
