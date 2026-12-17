@@ -1,0 +1,12 @@
+[Unit]
+Description=Mount NVMe SSD for SystemCore Logs
+Before=local-fs.target
+
+[Mount]
+What=/dev/disk/by-label/systemcore-logs
+Where=/home/systemcore/logs
+Type=ext4
+Options=defaults,noatime,nofail
+
+[Install]
+WantedBy=multi-user.target

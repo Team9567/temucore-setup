@@ -1,0 +1,9 @@
+# Enable SPI1 and Waveshare onboard isolated MCP2515 CAN (16 MHz crystal, INT on GPIO 17)
+dtoverlay=spi1-1cs
+dtoverlay=mcp2515,spi1-0,oscillator=16000000,interrupt=17
+
+# Enable PCIe for the M.2 M-Key NVMe SSD
+dtparam=pciex1
+
+# Silence Waveshare CM5-HMI-BOX-B active-low buzzer on GPIO7
+gpio=7=op,dh

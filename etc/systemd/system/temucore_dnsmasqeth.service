@@ -1,0 +1,12 @@
+[Unit]
+Description=TemuCore DHCP server for wired peripherals (eth0)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/sbin/dnsmasq --conf-file=/etc/dnsmasqeth.conf -k
+Restart=always
+RestartSec=1s
+
+[Install]
+WantedBy=multi-user.target

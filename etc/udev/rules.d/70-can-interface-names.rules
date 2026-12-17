@@ -1,0 +1,1 @@
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="spi1.0", NAME="can_s0"
